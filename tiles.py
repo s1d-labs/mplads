@@ -7,7 +7,7 @@ import time
 import requests
 from scrape_hub_client import HubClient, stop_flag, timed_post
 
-from parse import body, record_id, rows
+from parse import body, live_ids, record_id, rows
 
 PROJECT = os.environ["SCRAPE_POOL_PROJECT"]
 DEADLINE = time.time() + float(os.environ.get("SCRAPE_MAX_HOURS", "1")) * 3600 - 120
@@ -39,8 +39,9 @@ def main():
             hub.complete([it["key"]], "failed", error=f"http {r.status_code}")
             continue
         got = rows(r.json())
-        for row in got:
-            hub.record(record_id(p["tag"], p["state"], p["report"], row), {"state": p["state"], "term": p["tag"], "report": p["report"], **row})
+        ids = live_ids(p["tag"], p["state"], p["report"], got) if p.get("live") else [record_id(p["tag"], p["state"], p["report"], row) for row in got]
+        for rid, row in zip(ids, got):
+            hub.record(rid, {"state": p["state"], "term": p["tag"], "report": p["report"], **row})
         if got:
             hub.upload_many([(f"raw/{it['key']}.json.gz", gzip.compress(r.content), "application/gzip")])
         hub.complete([it["key"]], "done", fetched=len(got))
